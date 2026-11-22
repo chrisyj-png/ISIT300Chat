@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ollama Chat</title>
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <main>
+    <h1>Ask Ollama a question</h1>
+    <button id="new-chat" type="button">New chat</button>
+    <nav id="chat-list" aria-label="Saved chats"></nav>
+    <section id="chat-box" aria-label="Messages" aria-live="polite"></section>
+    <form id="chat-form">
+      <label for="user-input">Message</label>
+      <p id="waiting" role="status" hidden>Ollama is thinking…</p>
+      <textarea id="user-input" name="user-input" rows="2" placeholder="Write a message…" required></textarea>
+      <button type="submit">Send</button>
+    </form>
+  </main>
+  <script>
+    const API_BASE = 'http://localhost:3010';
+    const chatBox = document.getElementById('chat-box');
+    const chatList = document.getElementById('chat-list');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('user-input');
+    const sendButton = chatForm.querySelector('button[type="submit"]');
+    const newChatButton = document.getElementById('new-chat');
+    const waiting = document.getElementById('waiting');
+    let activeChatId = null;
+    let chats = [];
+    let isSending = false;
+    let isLoadingChat = false;
+
+    async function request(path, options) {
+      const response = await fetch(`${API_BASE}${path}`, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Server returned ${response.status}`);
+      return data;
+    }
+
+    function appendMessage(role, text) {
+      const p = document.createElement('p');
+      p.className = `message ${role}`;
+      p.textContent = `${role === 'user' ? 'You' : role === 'assistant' ? 'Ollama' : 'Error'}: ${text}`;
+      chatBox.appendChild(p);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function renderMessages(messages) {
+      chatBox.replaceChildren();
+      if (messages.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'empty-state';
+        empty.textContent = 'Start a conversation.';
+        chatBox.appendChild(empty);
+      } else {
+        messages.forEach((message) => appendMessage(message.role, message.content));
+      }
+    }
+
+    function renderChatList() {
+      chatList.replaceChildren();
+      newChatButton.disabled = isSending || isLoadingChat;
+      chats.forEach((chat) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `chat-link${chat.id === activeChatId ? ' active' : ''}`;
+        button.textContent = chat.title;
+        button.title = chat.title;
+        button.disabled = isSending || isLoadingChat;
+        button.addEventListener('click', () => loadChat(chat.id));
+        chatList.appendChild(button);
+      });
+    }
+
+    async function refreshChatList() {
+      const data = await request('/api/chats');
+      chats = data.chats;
+      renderChatList();
+    }
+
+    async function loadChat(id) {
+      if (isSending || isLoadingChat) return;
+      isLoadingChat = true;
+      renderChatList();
+      try {
+        const chat = await request(`/api/chats/${encodeURIComponent(id)}`);
+        activeChatId = chat.id;
+        renderMessages(chat.messages);
+      } catch (error) {
+        appendMessage('error', error instanceof Error ? error.message : String(error));
+      } finally {
+        isLoadingChat = false;
+        renderChatList();
+      }
+    }
+
+    async function createChat() {
+      if (isSending || isLoadingChat) return;
+      isLoadingChat = true;
+      renderChatList();
+      try {
+        const chat = await request('/api/chats', { method: 'POST' });
+        activeChatId = chat.id;
+        renderMessages([]);
+        await refreshChatList();
+        chatInput.focus();
+      } catch (error) {
+        appendMessage('error', error instanceof Error ? error.message : String(error));
+      } finally {
+        isLoadingChat = false;
+        renderChatList();
+      }
+    }
+
+    newChatButton.addEventListener('click', createChat);
+    chatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = chatInput.value.trim();
+      if (!message || !activeChatId || isSending || isLoadingChat) return;
+      isSending = true;
+      chatInput.disabled = sendButton.disabled = true;
+      waiting.hidden = false;
+      renderChatList();
+      appendMessage('user', message);
+      try {
+        const data = await request('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chatId: activeChatId, message }),
+        });
+        renderMessages(data.messages);
+        chatInput.value = '';
+        await refreshChatList();
+      } catch (error) {
+        appendMessage('error', error instanceof Error ? error.message : String(error));
+      } finally {
+        isSending = false;
+        chatInput.disabled = sendButton.disabled = false;
+        waiting.hidden = true;
+        renderChatList();
+        chatInput.focus();
+      }
+    });
+
+    async function initialize() {
+      try {
+        await refreshChatList();
+        if (chats.length) await loadChat(chats[0].id);
+        else await createChat();
+      } catch (error) {
+        appendMessage('error', error instanceof Error ? error.message : String(error));
+      }
+    }
+    initialize();
+  </script>
+</body>
+</html>
