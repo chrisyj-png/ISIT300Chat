@@ -17,7 +17,7 @@ services:
       # Named volume on top of the project mount, so the Linux packages from the image stay installed. A Mac node_modules folder would not run here.
       - node_modules:/workspace/node_modules
     ports:
-      - "3010:3000"
+      - "3010:3010"
     command: ["bun", "--watch", "src/index.ts"]
 
   # Serve the standalone browser app over HTTP; it is not routed through Caddy.
@@ -27,6 +27,7 @@ services:
       - "8080:80"
     volumes:
       - ./frontend:/usr/share/nginx/html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
   caddy:
     image: caddy:2

@@ -18,6 +18,7 @@ Open:
 - HTTPS: https://week8.test
 - App direct: http://localhost:3010
 - Notes frontend (plain HTTP): http://localhost:8080
+- Login page (plain HTTP): http://localhost:8080/login
 - Health: http://localhost:3010/api/v1/health
 
 The app stays on port **3010** so a class scaffold can keep http://localhost:3000. This demo owns ports **80** and **443**. Stop it before a Class 2 stack that also binds https://localhost.
@@ -28,6 +29,7 @@ The app stays on port **3010** so a class scaffold can keep http://localhost:300
 - `GET /api/v1/health` returns `{"ok":true}`.
 - `GET /api/v1/notes`, `POST /api/v1/notes`, and `DELETE /api/v1/notes/:id` read and write the `notes` table. The API allows cross-origin requests for the local frontend.
 - The `frontend` Compose service uses nginx to serve `frontend/` over HTTP on port 8080. It calls the Hono API directly on port 3010.
+- The frontend's `/login` route serves the email/password form and submits credentials to `POST /api/login`, which acknowledges receipt without authenticating or storing them.
 - `data/app.db` is the SQLite file. `./data` is mounted, so a restart keeps the rows.
 - Caddy terminates HTTPS for `week8.test` and proxies to `app:3000`. The certificate is issued by the local mkcert CA.
 - `bun run typecheck` passes.

@@ -17,7 +17,8 @@ body {
 }
 
 button,
-textarea {
+textarea,
+input {
   font: inherit;
 }
 
@@ -101,6 +102,49 @@ h1 {
   padding: 10px 16px;
   background: #465bd0;
   color: #fff;
+}
+
+.login-page {
+  max-width: 520px;
+}
+
+.login-form {
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid #dce3ee;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(23 32 51 / 5%);
+}
+
+.login-form label {
+  font-weight: 650;
+}
+
+.login-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cbd4e1;
+  border-radius: 8px;
+  color: inherit;
+}
+
+.login-form input:focus {
+  border-color: #5267d8;
+  outline: 3px solid rgb(82 103 216 / 16%);
+}
+
+.login-form button {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #465bd0;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 650;
 }
 
 button:disabled {
