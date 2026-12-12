@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ollama Chat</title>
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <main>
+    <h1>Ask Ollama a question</h1>
+    <div class="account-bar">
+      <p id="auth-status" class="auth-status is-checking" role="status" aria-live="polite">Checking your session…</p>
+      <button id="logout" type="button" hidden>Log out</button>
+    </div>
+    <button id="new-chat" type="button">New chat</button>
+    <nav id="chat-list" aria-label="Saved chats"></nav>
+    <section id="chat-box" aria-label="Messages" aria-live="polite"></section>
+    <form id="chat-form">
+      <label for="user-input">Message</label>
+      <p id="waiting" role="status" hidden>Ollama is thinking…</p>
+      <textarea id="user-input" name="user-input" rows="2" placeholder="Write a message…" required></textarea>
+      <button type="submit">Send</button>
+    </form>
+  </main>
+  <script>
+    const API_BASE = 'http://localhost:3010';
+    const chatBox = document.getElementById('chat-box');
+    const chatList = document.getElementById('chat-list');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('user-input');
+    const sendButton = chatForm.querySelector('button[type="submit"]');
+    const newChatButton = document.getElementById('new-chat');
+    const waiting = document.getElementById('waiting');
+    const authStatus = document.getElementById('auth-status');
+    const logoutButton = document.getElementById('logout');
+    let activeChatId = null;
+    let chats = [];
+    let isSending = false;
+    let isLoadingChat = false;
+    let authRequired = false;
+
+    async function request(path, options = {}) {
+      const response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        credentials: 'include',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401 || data.error === 'unauthenticated') {
+        showUnauthenticated(data.message || 'Sign in is required to use chat.');
+        throw new Error('unauthenticated');
+      }
+      if (!response.ok) throw new Error(data.error || `Server returned ${response.status}`);
+      return data;
+    }
+
+    function showUnauthenticated(message) {
+      authRequired = true;
+      authStatus.className = 'auth-status is-unauthenticated';
+      authStatus.textContent = 'You are not logged in.';
+      logoutButton.hidden = true;
+      activeChatId = null;
+      chats = [];
+      chatList.replaceChildren();
+      chatBox.replaceChildren();
+
+      const notice = document.createElement('p');
+      notice.className = 'message error';
+      notice.textContent = message;
+
+      const links = document.createElement('p');
+      const login = document.createElement('a');
+      login.href = '/login.html';
+      login.textContent = 'Log in';
+      const register = document.createElement('a');
+      register.href = '/register.html';
+      register.textContent = 'Register';
+      links.append(login, document.createTextNode(' or '), register, document.createTextNode(' to use chat.'));
+      chatBox.append(notice, links);
+      chatInput.disabled = true;
+      sendButton.disabled = true;
+      renderChatList();
+    }
+
+    function showAuthenticated(email) {
+      authStatus.className = 'auth-status is-authenticated';
+      authStatus.textContent = `Logged in as ${email}`;
+      logoutButton.hidden = false;
+    }
+
+    function appendMessage(role, text) {
+      const p = document.createElement('p');
+      p.className = `message ${role}`;
+      p.textContent = `${role === 'user' ? 'You' : role === 'assistant' ? 'Ollama' : 'Error'}: ${text}`;
+      chatBox.appendChild(p);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function renderMessages(messages) {
+      chatBox.replaceChildren();
+      if (messages.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'empty-state';
+        empty.textContent = 'Start a conversation.';
+        chatBox.appendChild(empty);
+      } else {
+        messages.forEach((message) => appendMessage(message.role, message.content));
+      }
+    }
+
+    function renderChatList() {
+      chatList.replaceChildren();
+      newChatButton.disabled = authRequired || isSending || isLoadingChat;
+      logoutButton.disabled = authRequired || isSending || isLoadingChat;
+      chats.forEach((chat) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `chat-link${chat.id === activeChatId ? ' active' : ''}`;
+        button.textContent = chat.title;
+        button.title = chat.title;
+        button.disabled = authRequired || isSending || isLoadingChat;
+        button.addEventListener('click', () => loadChat(chat.id));
+        chatList.appendChild(button);
+      });
+    }
+
+    async function refreshChatList() {
+      const data = await request('/api/chats');
+      chats = data.chats;
+      renderChatList();
+    }
+
+    async function loadChat(id) {
+      if (isSending || isLoadingChat) return;
+      isLoadingChat = true;
+      renderChatList();
+      try {
+        const chat = await request(`/api/chats/${encodeURIComponent(id)}`);
+        activeChatId = chat.id;
+        renderMessages(chat.messages);
+      } catch (error) {
+        if (!authRequired) appendMessage('error', error instanceof Error ? error.message : String(error));
+      } finally {
+        isLoadingChat = false;
+        renderChatList();
+      }
+    }
+
+    async function createChat() {
+      if (isSending || isLoadingChat) return;
+      isLoadingChat = true;
+      renderChatList();
+      try {
+        const chat = await request('/api/chats', { method: 'POST' });
+        activeChatId = chat.id;
+        renderMessages([]);
+        await refreshChatList();
+        chatInput.focus();
+      } catch (error) {
+        if (!authRequired) appendMessage('error', error instanceof Error ? error.message : String(error));
+      } finally {
+        isLoadingChat = false;
+        renderChatList();
+      }
+    }
+
+    async function logout() {
+      logoutButton.disabled = true;
+      try {
+        const result = await request('/api/logout', { method: 'POST' });
+        if (result.ok !== true) throw new Error('Logout failed.');
+        window.location.href = '/login.html';
+      } catch (error) {
+        if (!authRequired) appendMessage('error', error instanceof Error ? error.message : String(error));
+        logoutButton.disabled = authRequired;
+      }
+    }
+
+    logoutButton.addEventListener('click', logout);
+    newChatButton.addEventListener('click', createChat);
+    chatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = chatInput.value.trim();
+      if (!message || !activeChatId || isSending || isLoadingChat) return;
+      isSending = true;
+      chatInput.disabled = sendButton.disabled = true;
+      waiting.hidden = false;
+      renderChatList();
+      appendMessage('user', message);
+      try {
+        const data = await request('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chatId: activeChatId, message }),
+        });
+        renderMessages(data.messages);
+        chatInput.value = '';
+        await refreshChatList();
+      } catch (error) {
+        if (!authRequired) appendMessage('error', error instanceof Error ? error.message : String(error));
+      } finally {
+        isSending = false;
+        chatInput.disabled = sendButton.disabled = authRequired;
+        waiting.hidden = true;
+        renderChatList();
+        chatInput.focus();
+      }
+    });
+
+    async function initialize() {
+      try {
+        const user = await request('/api/me/');
+        showAuthenticated(user.email);
+        await refreshChatList();
+        if (chats.length) await loadChat(chats[0].id);
+        else await createChat();
+      } catch (error) {
+        if (!authRequired) appendMessage('error', error instanceof Error ? error.message : String(error));
+      }
+    }
+    initialize();
+  </script>
+</body>
+</html>

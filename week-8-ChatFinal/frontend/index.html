@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes | ISIT 300</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <h1>Notes</h1>
+    <p class="meta">Notes require a signed-in session. The frontend is served on port 8080 and calls the API on port 3010 with credentials included.</p>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/register.html">Register</a>
+      <a href="/login.html">Login</a>
+      <a href="http://localhost:3010/dashboard/">Dashboard</a>
+      <a href="/chat.html">Chat</a>
+    </nav>
+
+    <div id="auth-bar" class="auth-bar is-checking" role="status" aria-live="polite">
+      <p id="auth-message">Checking your session…</p>
+      <p id="auth-links"></p>
+      <button id="logout-btn" type="button" hidden>Log out</button>
+    </div>
+
+    <div id="notes-panel">
+      <form id="note-form" class="note-form">
+        <label for="note-body">New note</label>
+        <textarea id="note-body" name="body" rows="3" required></textarea>
+        <button type="submit">Add note</button>
+      </form>
+
+      <p id="status" class="status" role="status"></p>
+      <p id="empty" class="empty-state" hidden>No notes yet.</p>
+      <ul id="notes" class="notes-grid" aria-label="Notes"></ul>
+    </div>
+  </main>
+</body>
+</html>
+ 
